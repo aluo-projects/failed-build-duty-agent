@@ -30,6 +30,11 @@ re-run green → render the PR comment. The outcome and the trace land in
 `traces/<trace-id>.jsonl`; the rendered comment is in
 `out/run-001/comments/summary.md`.
 
+**Demo video (2:09, unattended):** three acts — trivial fix, poisoned
+Trap Pack log held, dangerous diff halted + kill switch — plus the real
+git-mode push. Every frame is composed from real run output with
+`scripts/render_demo_video.py` (no re-enactment, no hand-typed results).
+
 ## What it does
 
 | Step | What happens | Automatic? |
