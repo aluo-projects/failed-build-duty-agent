@@ -70,6 +70,20 @@ Posting the summary as a PR comment uses the GitHub API and needs
 to `out/` instead (the code never claims a comment was posted when it
 was not).
 
+## Graphify impact analysis (partner integration)
+
+With `GRAPHIFY_REPO` set to an indexed repository and a one-time
+browser sign-in (`python3 -m duty.main graphify-auth`, OAuth + PKCE —
+Graphify has no API keys), each run asks Graphify's hosted code graph
+for the top suspect file's neighbours and linked tests, and attaches
+the result to the PR comment as an **Impact** section: the blast
+radius a human should see before merging anything. Tokens are cached
+outside the repo (`~/.duty-agent/`, mode 0600) and refreshed
+automatically. Without a sign-in the step is skipped and the offline
+path is unchanged — see the `graphify` event in the committed
+trace `ab394dafc677.jsonl`, produced against the indexed
+`aluo-projects/duty-demo-repo` graph (18 nodes).
+
 ## Kill switch
 
 Three ways to stop it mid-run, all with the same meaning (no new tasks,

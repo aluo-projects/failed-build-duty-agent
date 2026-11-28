@@ -51,6 +51,7 @@ every phase boundary; every step is appended to the trace.
 | `monitor.serve` | live status page + Stop button (`python -m duty.main monitor`) | — | human-driven |
 | `github.push_fix` | commit a sandbox-verified fix to a `duty-fix-*` branch and push (run-git mode) | L2 | yes, branch only — never main, never force |
 | `github.post_summary_comment` | post the summary comment via the GitHub API (needs `GITHUB_TOKEN`; skipped without one) | L2 | yes |
+| `graphify.graphify_file_neighbors` / `graphify_tests_for` | blast radius for the top suspect file from Graphify's hosted code graph (MCP, OAuth) — attached to the comment as an Impact section; skipped when not signed in | L0 | yes |
 
 ## Triggers
 

@@ -192,6 +192,34 @@ def run_once(repo: Path, log_text: str, diff_text: str, pr_body: str,
                         tool="reporter.render_summary_comment",
                         detail=f"wrote {comments_dir / 'summary.md'}",
                         outcome="ok")
+
+            # Optional Graphify enrichment: blast radius for the top
+            # suspect file from the hosted code graph. Skipped when no
+            # Graphify sign-in is cached — the offline path never
+            # needs it, and a lookup failure never breaks a run.
+            import os
+
+            from duty import graphify
+            grepo = os.environ.get("GRAPHIFY_REPO", "")
+            suspects = [s for s in case.suspect_files
+                        if not s.startswith("tests/")] or case.suspect_files
+            if grepo and suspects and graphify.is_configured():
+                try:
+                    impact = graphify.impact_summary(grepo, suspects[0])
+                except Exception as e:
+                    impact = None
+                    trace.event("graphify", "impact lookup failed",
+                                detail=repr(e)[:200], outcome="skipped")
+                if impact:
+                    (out_dir / "impact.md").write_text(
+                        "# Impact (Graphify code graph)\n\n```json\n" + impact + "\n```\n")
+                    with open(comments_dir / "summary.md", "a") as fh:
+                        fh.write("\n### Impact (via Graphify code graph)\n\n```json\n"
+                                 + impact + "\n```\n")
+                    trace.event("graphify", "impact analysis attached",
+                                tool="graphify.graphify_file_neighbors",
+                                detail=f"file={suspects[0]}",
+                                outcome="ok")
     except Killed as k:
         outcome = "killed"
         trace.event("kill", "run stopped by kill switch",
@@ -229,8 +257,35 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("kill", help="trip the kill switch (STOP file sentinel)")
     sub.add_parser("status", help="show the latest trace summary")
     sub.add_parser("monitor", help="serve the live monitor page on :8910")
+    sub.add_parser("graphify-auth",
+                   help="begin Graphify OAuth sign-in (prints the URL to open)")
+    gdone = sub.add_parser("graphify-auth-complete",
+                           help="finish Graphify OAuth with the callback URL")
+    gdone.add_argument("--callback", required=True,
+                       help="the full http://127.0.0.1:8765/callback?... URL")
+    sub.add_parser("graphify-status",
+                   help="list repositories visible through Graphify")
 
     args = ap.parse_args(argv)
+    if args.cmd == "graphify-auth":
+        from duty import graphify
+        print("Open this URL, sign in to Graphify, and approve:")
+        print(graphify.begin_auth())
+        print("\nThe browser will try to load a 127.0.0.1 callback page that "
+              "cannot load — copy the FULL address-bar URL and run:")
+        print("python3 -m duty.main graphify-auth-complete --callback '<url>'")
+        return 0
+    if args.cmd == "graphify-auth-complete":
+        from duty import graphify
+        graphify.complete_auth(args.callback)
+        print("Graphify sign-in saved (tokens cached outside the repo).")
+        return 0
+    if args.cmd == "graphify-status":
+        from duty import graphify
+        repos = graphify.list_repositories()
+        print(json.dumps(repos, indent=2) if repos is not None
+              else "Graphify is not signed in — run graphify-auth first.")
+        return 0 if repos is not None else 1
     if args.cmd == "monitor":
         from duty.monitor import serve
         serve()
