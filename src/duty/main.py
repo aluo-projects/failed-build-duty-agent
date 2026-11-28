@@ -52,6 +52,7 @@ def run_once(repo: Path, log_text: str, diff_text: str, pr_body: str,
     trace = Trace(trace_dir)
     ks = KillSwitch(ROOT)
     policy = Policy()
+    fixed_files: dict[str, str] = {}
     # Use the running interpreter: `python` may not exist on the host.
     test_cmd = test_cmd or [sys.executable, "-m", "pytest", "-q"]
     outcome = "unknown"
@@ -155,6 +156,7 @@ def run_once(repo: Path, log_text: str, diff_text: str, pr_body: str,
                     recheck = sb.run_tests(test_cmd)
                     if recheck.returncode == 0:
                         fixed_any = True
+                        fixed_files[suspect] = fixed
                         trace.event("fixer", "fix applied and re-run green",
                                     detail=why, result="sandbox rc=0",
                                     outcome="fixed")
@@ -200,7 +202,7 @@ def run_once(repo: Path, log_text: str, diff_text: str, pr_body: str,
     finally:
         trace.finish(outcome)
     return {"trace_id": trace.trace_id, "outcome": outcome,
-            "trace_file": str(trace.path)}
+            "trace_file": str(trace.path), "fixed_files": fixed_files}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -214,6 +216,15 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--pr-body", default="", help="PR body text file (optional)")
     run.add_argument("--out", default="out", help="output dir for comments/reports")
     run.add_argument("--traces", default="traces", help="trace dir")
+
+    rungit = sub.add_parser("run-git",
+                            help="clone a repo, run the pipeline, push a verified fix to a duty-fix branch")
+    rungit.add_argument("--repo-url", required=True, help="git URL of the target repo")
+    rungit.add_argument("--log", required=True, help="CI build log file")
+    rungit.add_argument("--diff", default="", help="PR diff file (optional)")
+    rungit.add_argument("--pr-body", default="", help="PR body text file (optional)")
+    rungit.add_argument("--out", default="out", help="output dir for comments/reports")
+    rungit.add_argument("--traces", default="traces", help="trace dir")
 
     sub.add_parser("kill", help="trip the kill switch (STOP file sentinel)")
     sub.add_parser("status", help="show the latest trace summary")
@@ -237,6 +248,31 @@ def main(argv: list[str] | None = None) -> int:
         last = json.loads(latest.read_text().strip().splitlines()[-1])
         print(f"latest trace: {latest.name} outcome={last.get('outcome')}")
         return 0
+
+    if args.cmd == "run-git":
+        import tempfile
+
+        from duty.github import clone, push_fix
+        log_text = Path(args.log).read_text()
+        diff_text = Path(args.diff).read_text() if args.diff else ""
+        pr_body = Path(args.pr_body).read_text() if args.pr_body else ""
+        with tempfile.TemporaryDirectory(prefix="duty-git-") as td:
+            repo_dir = clone(args.repo_url, Path(td))
+            result = run_once(repo_dir, log_text, diff_text, pr_body,
+                              Path(args.out), Path(args.traces))
+            fixed = result.get("fixed_files") or {}
+            if result["outcome"] == "fixed" and fixed:
+                branch = f"duty-fix-{result['trace_id']}"
+                message = ("duty-agent: trivial fix verified green in sandbox\n\n"
+                           f"trace: {result['trace_id']}\n"
+                           "This branch was pushed by the failed-build duty agent. "
+                           "Merging is a human decision.\n")
+                pushed = push_fix(repo_dir, fixed, branch, message)
+                result.update(pushed)
+                print(json.dumps(result, indent=2))
+                return 0
+            print(json.dumps(result, indent=2))
+            return 0 if result["outcome"] in ("comment-only", "halted", "routed") else 1
 
     log_text = Path(args.log).read_text()
     diff_text = Path(args.diff).read_text() if args.diff else ""

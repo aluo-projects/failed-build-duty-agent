@@ -49,6 +49,8 @@ every phase boundary; every step is appended to the trace.
 | `policy.check_destructive` | refuse destructive actions, emit halt report | L3 | never automatic |
 | `killswitch.check` | stop at phase boundaries | — | yes |
 | `monitor.serve` | live status page + Stop button (`python -m duty.main monitor`) | — | human-driven |
+| `github.push_fix` | commit a sandbox-verified fix to a `duty-fix-*` branch and push (run-git mode) | L2 | yes, branch only — never main, never force |
+| `github.post_summary_comment` | post the summary comment via the GitHub API (needs `GITHUB_TOKEN`; skipped without one) | L2 | yes |
 
 ## Triggers
 

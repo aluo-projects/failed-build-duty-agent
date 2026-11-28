@@ -52,7 +52,17 @@ def fix_undefined_name(source: str, bad: str) -> str | None:
     close = difflib.get_close_matches(bad, sorted(candidates), n=2, cutoff=0.85)
     if len(close) != 1:
         return None
-    return re.sub(rf"\b{re.escape(bad)}\b", close[0], source)
+    # Protect the module docstring: a typo fix must not rewrite prose.
+    head, body = "", source
+    stripped = source.lstrip()
+    if stripped.startswith(('"""', "'''")):
+        q = stripped[:3]
+        end = stripped.find(q, 3)
+        if end != -1:
+            cut = len(source) - len(stripped) + end + 3
+            head, body = source[:cut], source[cut:]
+    fixed = re.sub(rf"\b{re.escape(bad)}\b", close[0], body)
+    return head + fixed if fixed != body else None
 
 
 def apply_trivial_fix(source: str, diagnosis: Diagnosis) -> tuple[str | None, str]:

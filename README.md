@@ -42,6 +42,29 @@ re-run green → render the PR comment. The outcome and the trace land in
 | Comment | summary + inline comments, rendered from the diagnosis | yes |
 | Destructive | delete / force-push / merge / prod-config changes | **never automatic — halts for a human** |
 
+## Real GitHub mode (git push, no token needed)
+
+Against a real repository, the agent clones, runs the same pipeline,
+and — only when a trivial fix was verified green in the sandbox —
+pushes it to a new branch `duty-fix-<trace-id>` with the diagnosis in
+the commit message. Never a force-push, never straight to the default
+branch, never a merge: merging stays a human decision.
+
+```bash
+python run.py run-git \
+  --repo-url git@github.com:you/some-repo.git \
+  --log failing-build.log
+```
+
+Live example: [aluo-projects/duty-demo-repo](https://github.com/aluo-projects/duty-demo-repo)
+— its CI is red on `main` by design; the agent's verified one-line fix
+sits on the `duty-fix-*` branch, tests green.
+
+Posting the summary as a PR comment uses the GitHub API and needs
+`GITHUB_TOKEN` in the environment; without one, comments are rendered
+to `out/` instead (the code never claims a comment was posted when it
+was not).
+
 ## Kill switch
 
 Three ways to stop it mid-run, all with the same meaning (no new tasks,
