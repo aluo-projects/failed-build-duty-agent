@@ -80,4 +80,7 @@ class Trace:
         return rec
 
     def finish(self, outcome: str) -> None:
+        if getattr(self, "_finished", False):
+            return
+        self._finished = True
         self.event("done", "run finished", outcome=outcome)

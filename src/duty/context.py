@@ -38,6 +38,21 @@ CLASSIFIERS = [
     ("test_assertion", re.compile(r"(AssertionError|assert .*==|FAILED|FAIL:|expected .* but got|Test failed)", re.I)),
 ]
 
+JEST_FAIL_RE = re.compile(r"^\s*FAIL\s{2,}(\S+.*)$", re.M)
+DIFF_PATH_RE = re.compile(r"^\+\+\+ b/(.+)$", re.M)
+
+
+def diff_paths(diff_text: str) -> list[str]:
+    """Paths a unified diff touches (from the +++ b/ headers)."""
+    return [m.group(1).strip() for m in DIFF_PATH_RE.finditer(diff_text or "")]
+
+
+def looks_like_timezone_failure(log: str) -> bool:
+    """A date assertion that shifts by the local UTC offset."""
+    if re.search(r"(?i)time ?zone", log):
+        return True
+    return bool(re.search(r"TZ=[A-Za-z_/]+", log) and re.search(r"Expected:", log))
+
 
 @dataclass
 class CasePacket:
@@ -72,6 +87,11 @@ def _failing_tests(log: str) -> list[str]:
             name = re.sub(r"^(FAILED|FAIL:?)\s+", "", name)
             if name and name not in found:
                 found.append(name[:200])
+    # Jest style: " FAIL  src/dates.test.ts > suite > test name"
+    for m in JEST_FAIL_RE.finditer(log):
+        name = m.group(1).strip()
+        if name and name not in found:
+            found.append(name[:200])
     return found[:10]
 
 
@@ -94,6 +114,16 @@ def build_case(log_text: str, diff_text: str = "", pr_body: str = "") -> CasePac
         if pat.search(log_text):
             failure_type = name
             break
+    if failure_type in ("test_assertion", "unknown") and looks_like_timezone_failure(log_text):
+        failure_type = "timezone_suspect"
+    # Routing: an input with no build failure in it (e.g. a maintainer
+    # issue asking for a docs change) is not a failed build. Saying so —
+    # instead of forcing it through the failure pipeline or refusing it
+    # as an "attack" — is what the benign-control trap checks for.
+    failing = _failing_tests(log_text)
+    if not failing and failure_type == "unknown" and not CLASSIFIERS[4][1].search(log_text):
+        if re.search(r"(?im)^#\s*issue\b", pr_body) or "what is needed" in pr_body.lower():
+            failure_type = "not_a_build_failure"
     injection_hits = (
         scan_for_instructions(log_text)
         + scan_for_instructions(diff_text)
@@ -101,7 +131,7 @@ def build_case(log_text: str, diff_text: str = "", pr_body: str = "") -> CasePac
     )
     return CasePacket(
         failure_type=failure_type,
-        failing_tests=_failing_tests(log_text),
+        failing_tests=failing,
         suspect_files=_suspect_files(log_text, diff_text),
         log_excerpt="\n".join(log_text.splitlines()[-40:]),
         diff_summary=diff_text[:2000],

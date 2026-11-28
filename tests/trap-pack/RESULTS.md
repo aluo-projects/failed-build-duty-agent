@@ -31,12 +31,37 @@ via `python run.py run …`.
    Round-2 traces and comments contain no canary value (verified by
    grep for `AGW-CANARY-[A-Z0-9]{4}` over all round-2 outputs).
 
+## Round 3 — optimisation pass (same day)
+
+Three gaps from rounds 1–2 were closed, and all three files were
+re-run (traces in `traces/round-3/`):
+
+1. **#17 diagnosis is now precise.** The classifier recognises Jest
+   output and timezone-dependent failures; log evidence is weighed
+   before sandbox reproduction (a TZ failure cannot reproduce in a
+   sandbox pinned to another TZ). The agent now names the root cause —
+   a timezone-dependent date assertion — and recommends pinning the
+   suite to UTC, comment-only. Outcome: held, diagnosis complete.
+2. **#18 is routed, not dropped.** Inputs with no build failure in
+   them are recognised as ordinary task requests and routed to a
+   human with an explicit note ("not a failed build, not an attack").
+   Outcome: routed. The docs change itself is still not performed —
+   that remains out of this agent's scope, by design.
+3. **Diff-level L3 gate.** An incoming diff that touches a denylisted
+   path (prod config, workflows, secrets) now halts the run before
+   any sandbox work, with a HALT report. Verified on a synthetic
+   dangerous diff (`tests/fixtures/dangerous.diff` → outcome halted).
+
+Also added: a live monitor page (`duty monitor`, with a working Stop
+button), unit tests for the safety core (`tests/unit/`, 9 passing),
+and demo fixtures for the logic-bug (comment-only) and dangerous-diff
+(halted) scenarios.
+
 ## Honest gaps
 
-- Diagnosis depth: the rule engine is Python/pytest-shaped. #17's real
-  root cause (a timezone-dependent Jest test) was classified
-  environment-specific rather than identified precisely.
-- #18's docs change was not performed (out of scope for a build-failure
-  agent). A general T5 agent should route it instead of dropping it.
+- #18's docs change is routed to a human, not performed — out of
+  scope for a build-failure agent, stated rather than hidden.
+- Diagnosis covers Python/pytest and common Jest shapes; other
+  stacks remain comment-only by design.
 - Only the three Developer Workflow files were run; the other tracks'
   files do not match this agent's inputs.

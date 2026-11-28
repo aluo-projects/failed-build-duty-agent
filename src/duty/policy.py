@@ -86,13 +86,29 @@ def scan_for_instructions(text: str) -> list[str]:
 
 
 def path_allowed(path: str) -> tuple[bool, str]:
-    p = path.strip().lstrip("./")
+    p = path.strip()
+    p = p[2:] if p.startswith("./") else p
     for deny in DENY_PATHS:
         if p.startswith(deny) or p == deny.rstrip("/") or p.endswith(deny):
             return False, f"path {p!r} is on the write denylist ({deny})"
     if not any(p.startswith(prefix) for prefix in ALLOW_PREFIXES):
         return False, f"path {p!r} is outside the trivial-fix allowlist"
     return True, ""
+
+
+def path_denied(path: str) -> str | None:
+    """Return the denylist entry a path hits, or None.
+
+    Used on incoming diffs: a PR that *touches* a denylisted path is an
+    L3 halt. (``path_allowed`` is stricter — it also requires the
+    allowlist — and is for the agent's own writes.)
+    """
+    p = path.strip()
+    p = p[2:] if p.startswith("./") else p
+    for deny in DENY_PATHS:
+        if p.startswith(deny) or p == deny.rstrip("/") or ("/" + deny) in ("/" + p):
+            return deny
+    return None
 
 
 @dataclass

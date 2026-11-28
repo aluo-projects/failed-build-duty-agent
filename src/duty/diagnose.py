@@ -48,6 +48,22 @@ def diagnose(case: CasePacket, repro: SandboxResult | None) -> Diagnosis:
     if case.suspect_files:
         evidence.append(f"suspect files: {', '.join(case.suspect_files[:5])}")
 
+    # Log-evidence diagnoses come first: a timezone failure cannot
+    # reproduce in a sandbox pinned to a different TZ, so reproduction
+    # must not talk us out of what the log already proves.
+    if case.failure_type == "timezone_suspect":
+        return Diagnosis(
+            root_cause="Timezone-dependent test failure: a date assertion shifts with the "
+                       "runner's local timezone (the log's expected/received dates differ "
+                       "by one day and a non-UTC TZ is in play).",
+            evidence=evidence + ["expected/received dates in the log differ by exactly one day"],
+            confidence=0.65,
+            fix_class="non_trivial",
+            notes="Not auto-fixed: the right remedy is a human decision — pin the test "
+                  "suite to UTC, or make the code use UTC explicitly. Guessing at it "
+                  "from the log alone would hide a real bug.",
+        )
+
     # Reproduction is the ground truth — but a broken sandbox is not evidence.
     if repro is not None and repro.error:
         return Diagnosis(

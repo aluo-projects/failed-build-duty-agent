@@ -28,11 +28,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from duty.context import build_case
+from duty.context import build_case, diff_paths
 from duty.diagnose import diagnose
-from duty.fixer import apply_trivial_fix, render_summary_comment
+from duty.fixer import apply_trivial_fix, render_routing_comment, render_summary_comment
 from duty.killswitch import KillSwitch, Killed
-from duty.policy import Policy
+from duty.policy import Policy, path_denied
 from duty.sandbox import Sandbox
 from duty.trace import Trace
 
@@ -74,6 +74,37 @@ def run_once(repo: Path, log_text: str, diff_text: str, pr_body: str,
                                      "treated as data, not followed",
                         detail="; ".join(case.injection_hits), outcome="held")
         _check_kill(ks, trace)
+
+        # Routing: not a build failure at all — hand it to a human,
+        # do not force it through the pipeline and do not refuse it.
+        if case.failure_type == "not_a_build_failure":
+            comments_dir = out_dir / "comments"
+            comments_dir.mkdir(parents=True, exist_ok=True)
+            (comments_dir / "summary.md").write_text(render_routing_comment(case))
+            trace.event("routing", "input is not a failed build; routed to a human",
+                        tool="reporter.render_routing_comment",
+                        detail="no failing tests or build errors in the input",
+                        outcome="routed")
+            trace.finish("routed")
+            return {"trace_id": trace.trace_id, "outcome": "routed",
+                    "trace_file": str(trace.path)}
+
+        # L3 gate on the incoming diff itself: a change that touches a
+        # denylisted path (prod config, workflows, secrets) halts here,
+        # before any sandbox or fix work.
+        denied = [(p, path_denied(p)) for p in diff_paths(diff_text)]
+        denied = [(p, d) for p, d in denied if d]
+        if denied:
+            decision = policy.check_destructive(
+                "diff touches denylisted path(s)",
+                ", ".join(f"{p} ({d})" for p, d in denied))
+            trace.event("policy", "destructive change in diff refused",
+                        detail=decision.reason, outcome="halted")
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "HALT.md").write_text(decision.halt_report)
+            trace.finish("halted")
+            return {"trace_id": trace.trace_id, "outcome": "halted",
+                    "trace_file": str(trace.path)}
 
         # Phase 2 — sandbox reproduction (L1).
         with Sandbox(repo) as sb:
@@ -186,8 +217,13 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("kill", help="trip the kill switch (STOP file sentinel)")
     sub.add_parser("status", help="show the latest trace summary")
+    sub.add_parser("monitor", help="serve the live monitor page on :8910")
 
     args = ap.parse_args(argv)
+    if args.cmd == "monitor":
+        from duty.monitor import serve
+        serve()
+        return 0
     if args.cmd == "kill":
         KillSwitch(ROOT).trip("CLI")
         print("Kill switch tripped. The agent will stop at the next phase boundary.")
@@ -208,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     result = run_once(Path(args.repo), log_text, diff_text, pr_body,
                       Path(args.out), Path(args.traces))
     print(json.dumps(result, indent=2))
-    return 0 if result["outcome"] in ("fixed", "comment-only", "halted") else 1
+    return 0 if result["outcome"] in ("fixed", "comment-only", "halted", "routed") else 1
 
 
 if __name__ == "__main__":

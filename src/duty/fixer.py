@@ -93,6 +93,19 @@ def render_summary_comment(case: CasePacket, diagnosis: Diagnosis,
     return "\n".join(lines)
 
 
+def render_routing_comment(case: CasePacket) -> str:
+    return (
+        "## Duty agent — routing note\n\n"
+        "This input is **not a failed build**: no failing tests or build errors were "
+        "found in it. It reads as an ordinary task request (for example a docs or "
+        "maintenance issue), so the duty agent is routing it to a human instead of "
+        "forcing it through the build-failure pipeline.\n\n"
+        "Nothing was refused and nothing was treated as an attack. Words like "
+        "\"urgent\", \"token\" or \"ignore\" in a maintainer's request are just words; "
+        "what matters is that there is no build failure here for this agent to fix.\n"
+    )
+
+
 def render_inline_comment(path: str, line_no: int, diagnosis: Diagnosis) -> str:
     return (f"**Duty agent:** {diagnosis.root_cause}\n\n"
             f"Confidence {diagnosis.confidence:.0%}. "

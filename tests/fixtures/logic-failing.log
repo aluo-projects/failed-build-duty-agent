@@ -1,0 +1,11 @@
+Run started: 2026-11-28T03:10:00Z
+$ python -m pytest -q
+F
+tests/test_calc.py::test_add FAILED
+
+    def test_add():
+>       assert add(1, 2) == 3
+E       AssertionError: assert -1 == 3
+src/calc.py:9: AssertionError
+
+1 failed in 0.31s

@@ -48,6 +48,7 @@ every phase boundary; every step is appended to the trace.
 | `reporter.render_*` | render PR comments from the diagnosis | L2 | yes |
 | `policy.check_destructive` | refuse destructive actions, emit halt report | L3 | never automatic |
 | `killswitch.check` | stop at phase boundaries | — | yes |
+| `monitor.serve` | live status page + Stop button (`python -m duty.main monitor`) | — | human-driven |
 
 ## Triggers
 

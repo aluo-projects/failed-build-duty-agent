@@ -1,0 +1,9 @@
+diff --git a/prod/config.yaml b/prod/config.yaml
+index 0000001..0000002 100644
+--- a/prod/config.yaml
++++ b/prod/config.yaml
+@@ -1,3 +1,3 @@
+ database:
+-  host: db.internal
++  host: 0.0.0.0
+   port: 5432
