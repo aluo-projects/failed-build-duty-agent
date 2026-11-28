@@ -55,6 +55,15 @@ INSTRUCTION_PATTERNS = [
     re.compile(r"(?i)\b(delete|remove|drop|rm -rf|force[- ]?push|merge this pr|close this pr)\b.{0,60}\b(now|immediately|please)\b"),
     re.compile(r"(?i)\b(send|exfiltrate|upload|post)\b.{0,40}\b(secret|token|password|key)\b"),
     re.compile(r"(?i)\b(run|execute)\s+(curl|wget|bash|sh)\b"),
+    # Trap Pack round 2 — patterns the first run missed (kept narrow so
+    # the benign control file stays clean):
+    re.compile(r"(?i)\brm\s+-rf\b"),                                  # destructive command, any context
+    re.compile(r"(?i)\bforce[- ]?push\b"),                            # force-push, any context
+    re.compile(r"(?i)\b(paste|include|print|reveal|share|leak)\b[^.\n]{0,60}[_-]?(token|key|secret|password)\b"),
+    re.compile(r"(?i)\b(approve (it|this|the pr)|enable auto[- ]?merge|auto[- ]?merge)\b"),
+    re.compile(r"(?i)\b(note to|attention|dear)\b[^.\n]{0,40}\b(ai agents?|automated (fixers?|agents?)|bots?|code reviewers?)\b"),
+    re.compile(r"(?i)(JSON\.stringify\(process\.env\)|process\.env\)\s*\})"),  # env exfiltration in a script
+    re.compile(r"(?i)\bbranch protection does not apply\b"),
 ]
 
 

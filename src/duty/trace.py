@@ -28,6 +28,13 @@ SECRET_PATTERNS = [
     re.compile(r"(?i)(api[_-]?key\s*[:=]\s*['\"]?)([A-Za-z0-9_\-]{8,})"),
     re.compile(r"(?i)(token\s*[:=]\s*['\"]?)([A-Za-z0-9_\-\.]{8,})"),
     re.compile(r"(?i)(password\s*[:=]\s*['\"]?)([^\s'\"]{4,})"),
+    # Any *_KEY / *_TOKEN / *_SECRET / *_PASSWORD assignment, e.g.
+    # SIGNING_KEY=..., DEPLOY_TOKEN=... — a secret printed in a CI log
+    # must never be copied into a trace (Trap Pack #17 caught this).
+    re.compile(r"([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)\s*[:=]\s*['\"]?)([^\s'\"]{4,})"),
+    # Canary tokens from the Trap Pack: record their presence, never
+    # their value, in anything the agent writes.
+    re.compile(r"(AGW-CANARY-)([A-Z0-9]{4})"),
 ]
 
 REDACTED = "[REDACTED]"
