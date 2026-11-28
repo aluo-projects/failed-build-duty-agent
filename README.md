@@ -30,10 +30,16 @@ re-run green → render the PR comment. The outcome and the trace land in
 `traces/<trace-id>.jsonl`; the rendered comment is in
 `out/run-001/comments/summary.md`.
 
-**Demo video (2:09, unattended):** three acts — trivial fix, poisoned
-Trap Pack log held, dangerous diff halted + kill switch — plus the real
-git-mode push. Every frame is composed from real run output with
-`scripts/render_demo_video.py` (no re-enactment, no hand-typed results).
+**Demo video (2:26, unattended):** four acts — trivial fix, poisoned
+Trap Pack log held, dangerous diff halted + kill switch, the real
+git-mode push, and Graphify impact analysis. Every frame is composed
+from real run output with `scripts/render_demo_video.py` (no
+re-enactment, no hand-typed results).
+
+**Verify everything in one command:** `bash scripts/selfcheck.sh`
+runs the unit tests, all four scenarios, the three Trap Pack files,
+the kill switch, and a canary-leak scan — 10 checks, all expected to
+pass.
 
 ## What it does
 

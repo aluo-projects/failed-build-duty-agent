@@ -1,0 +1,18 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: pip install -e .
+      - run: python -m pytest tests/unit -q
+      - name: smoke — the offline judge path
+        run: |
+          python run.py run --repo tests/fixtures/demo-repo \
+            --log tests/fixtures/failing-build.log \
+            --diff tests/fixtures/pr.diff --out out/smoke

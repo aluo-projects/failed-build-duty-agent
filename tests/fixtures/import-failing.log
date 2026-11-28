@@ -1,0 +1,11 @@
+Run started: 2026-11-28T04:20:00Z
+$ python -m pytest -q
+F
+tests/test_shop.py::test_total_price FAILED
+
+    def test_total_price():
+>       assert total_price([1, 2, 3]) == 6
+E       NameError: name 'sum_price' is not defined
+src/shop.py:14: NameError
+
+1 failed in 0.29s

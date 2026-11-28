@@ -1,20 +1,24 @@
 """Trigger layer — webhook / polling / CLI.
 
-CLI is the judge path and is fully wired (`duty.main run`).
-Polling and webhook are the real-GitHub paths (Day 2):
+All three paths feed the same ``run_once`` pipeline:
 
-- ``poll_failed_runs`` lists the latest failed ``workflow_run`` events
-  for ``GITHUB_REPO`` using the REST API and returns their ids.
-  It needs ``GITHUB_TOKEN``; without one it reports that and does
-  nothing — it never guesses.
-- ``webhook_server`` is a tiny stdlib HTTP listener for
-  ``workflow_run`` / ``check_run`` ``completed`` + ``failure`` events;
-  it hands each failed run to the same ``run_once`` pipeline the CLI
-  uses. It is started with ``python -m duty.ingestor webhook``.
+- **CLI** is the judge path (`duty.main run`) — fully offline.
+- **Webhook**: ``webhook_server`` accepts POSTs. An operator/delivery
+  payload of the form ``{"repo": <local path>, "log": ..., "diff":
+  ..., "pr_body": ...}`` is processed synchronously and the run
+  result is returned as JSON. A bare GitHub ``workflow_run`` event
+  carries no log text, so it is acked and logged (fetching its logs
+  needs ``GITHUB_TOKEN`` — see polling). If ``WEBHOOK_SECRET`` is set,
+  ``X-Hub-Signature-256`` is verified and bad signatures get a 401.
+- **Polling**: ``poll_failed_runs`` lists recent failed workflow runs
+  via the REST API. It needs ``GITHUB_TOKEN``; without one it says so
+  and does nothing — it never guesses.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import urllib.request
@@ -47,26 +51,70 @@ def poll_failed_runs(repo: str, limit: int = 5) -> list[dict]:
             for r in data.get("workflow_runs", [])]
 
 
+def _signature_ok(body: bytes, header: str | None) -> bool:
+    secret = os.environ.get("WEBHOOK_SECRET", "")
+    if not secret:
+        return True
+    if not header or not header.startswith("sha256="):
+        return False
+    expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header[7:])
+
+
 class _Handler(BaseHTTPRequestHandler):
+    out_dir = Path("out")
+    trace_dir = Path("traces")
+
     def do_POST(self):  # noqa: N802 - stdlib name
         length = int(self.headers.get("Content-Length", 0))
-        payload = json.loads(self.rfile.read(length) or b"{}")
+        body = self.rfile.read(length)
+        if not _signature_ok(body, self.headers.get("X-Hub-Signature-256")):
+            self.send_response(401)
+            self.end_headers()
+            self.wfile.write(b"bad signature")
+            return
+        try:
+            payload = json.loads(body or b"{}")
+        except Exception:
+            self.send_response(400)
+            self.end_headers()
+            self.wfile.write(b"invalid json")
+            return
+
+        # Operator payload with the actual inputs → run the pipeline.
+        if "log" in payload and "repo" in payload:
+            from duty.main import run_once
+            result = run_once(Path(payload["repo"]), payload.get("log", ""),
+                              payload.get("diff", ""), payload.get("pr_body", ""),
+                              self.out_dir, self.trace_dir)
+            result.pop("fixed_files", None)
+            self._reply(200, json.dumps(result).encode())
+            return
+
+        # Bare GitHub event: no log text in the payload. Ack honestly.
         event = self.headers.get("X-GitHub-Event", "?")
-        action = payload.get("action", "?")
-        print(f"webhook: event={event} action={action} "
-              f"run={payload.get('workflow_run', {}).get('id')}")
-        # A failed run is handed to run_once by the operator; the
-        # listener only logs and acks here (Day 2 wires the handoff).
-        self.send_response(200)
+        print(f"webhook: event={event} action={payload.get('action', '?')} "
+              f"run={payload.get('workflow_run', {}).get('id')} "
+              "(no log payload — acked, not processed)")
+        self._reply(200, b'{"status": "acked", "processed": false}')
+
+    def _reply(self, code: int, body: bytes) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(b"ok")
+        self.wfile.write(body)
 
     def log_message(self, *args):  # keep the console clean
         pass
 
 
-def webhook_server(port: int = 8765) -> None:
-    print(f"Listening for GitHub webhooks on :{port} (POST /)")
+def webhook_server(port: int = 8765, out_dir: Path = Path("out"),
+                   trace_dir: Path = Path("traces")) -> None:
+    _Handler.out_dir = out_dir
+    _Handler.trace_dir = trace_dir
+    print(f"Listening for webhooks on :{port} "
+          f"(POST a JSON payload with repo+log to run the pipeline)")
     HTTPServer(("127.0.0.1", port), _Handler).serve_forever()
 
 

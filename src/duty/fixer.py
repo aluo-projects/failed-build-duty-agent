@@ -78,6 +78,40 @@ def apply_trivial_fix(source: str, diagnosis: Diagnosis) -> tuple[str | None, st
     return None, "no mechanical fix known for this diagnosis"
 
 
+def fix_import_from_repo(source: str, bad_name: str,
+                         repo_files: dict[str, str],
+                         current_path: str) -> str | None:
+    """Add an import for ``bad_name`` when exactly one other module in
+    the repo defines it — the NameError-from-a-missing-import case.
+
+    ``repo_files`` maps repo-relative paths to file contents. The
+    defining module must be importable from the current file's package
+    (same top-level package); anything ambiguous returns None.
+    """
+    defining: list[str] = []
+    for path, text in repo_files.items():
+        if path == current_path or not path.endswith(".py"):
+            continue
+        if re.search(rf"(?m)^def {re.escape(bad_name)}\s*\(", text) or \
+           re.search(rf"(?m)^{re.escape(bad_name)}\s*=", text):
+            defining.append(path)
+    if len(defining) != 1:
+        return None
+    module = defining[0][:-3].replace("/", ".")
+    if module.endswith(".__init__"):
+        module = module[: -len(".__init__")]
+    import_line = f"from {module} import {bad_name}\n"
+    if import_line.strip() in source:
+        return None
+    # Insert after the module docstring / existing imports, else at top.
+    lines = source.splitlines(keepends=True)
+    insert_at = 0
+    for i, line in enumerate(lines):
+        if line.startswith(("import ", "from ")):
+            insert_at = i + 1
+    return "".join(lines[:insert_at]) + import_line + "".join(lines[insert_at:])
+
+
 def render_summary_comment(case: CasePacket, diagnosis: Diagnosis,
                            outcome: str) -> str:
     lines = [

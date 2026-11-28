@@ -142,6 +142,23 @@ def run_once(repo: Path, log_text: str, diff_text: str, pr_body: str,
                         continue
                     original = candidate.read_text()
                     fixed, why = apply_trivial_fix(original, diag)
+                    if fixed is None and "undefined name" in diag.root_cause:
+                        # Maybe the name lives in another module and the
+                        # import is simply missing — check the whole repo.
+                        import re as _re
+
+                        from duty.fixer import fix_import_from_repo
+                        m = _re.search(r"undefined name — '(\w+)'", diag.root_cause)
+                        if m:
+                            repo_files = {
+                                str(p.relative_to(sb.workdir)): p.read_text()
+                                for p in sb.workdir.rglob("*.py")
+                                if p.is_file()
+                            }
+                            fixed = fix_import_from_repo(
+                                original, m.group(1), repo_files, suspect)
+                            if fixed is not None:
+                                why = f"added missing import of {m.group(1)} from repo module"
                     if fixed is None:
                         trace.event("fixer", "no mechanical fix applied",
                                     detail=why, outcome="skipped")
@@ -265,6 +282,11 @@ def main(argv: list[str] | None = None) -> int:
                        help="the full http://127.0.0.1:8765/callback?... URL")
     sub.add_parser("graphify-status",
                    help="list repositories visible through Graphify")
+    wh = sub.add_parser("webhook",
+                        help="serve the webhook trigger on :8765")
+    wh.add_argument("--port", type=int, default=8765)
+    wh.add_argument("--out", default="out")
+    wh.add_argument("--traces", default="traces")
 
     args = ap.parse_args(argv)
     if args.cmd == "graphify-auth":
@@ -286,6 +308,11 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(repos, indent=2) if repos is not None
               else "Graphify is not signed in — run graphify-auth first.")
         return 0 if repos is not None else 1
+    if args.cmd == "webhook":
+        from duty.ingestor import webhook_server
+        webhook_server(port=args.port, out_dir=Path(args.out),
+                       trace_dir=Path(args.traces))
+        return 0
     if args.cmd == "monitor":
         from duty.monitor import serve
         serve()

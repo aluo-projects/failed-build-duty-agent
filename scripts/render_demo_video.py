@@ -170,7 +170,26 @@ frames.append(frame(7, "REAL REPO — the fix, pushed (git mode)", [
     ("  main was never touched. Merging stays a human decision.", FG),
 ], 16))
 
-frames.append(title_frame(8, "EVERY RUN LEAVES A TRACE", [
+frames.append(frame(8, "GRAPHIFY — impact, from the live code graph", [
+    ("  With GRAPHIFY_REPO set and a one-time OAuth sign-in, each run", FG),
+    ("  asks Graphify's hosted code graph about the suspect file:", FG),
+    ("", FG),
+    ("  graphify event | impact analysis attached", BLUE),
+    ("  file: src/calc.py", FG),
+    ("", FG),
+    ("  symbols:  add()   src/calc.py L9  def add(a, b):", FG),
+    ("  neighbor files:", FG),
+    ("    tests/test_calc.py   (imports_from calc.py, weight 4.0)", FG),
+    ("    edges: add() -> test_add()  ·  add() -> test_add_negative()", FG),
+    ("", FG),
+    ("  The blast radius is attached to the PR comment as an Impact", FG),
+    ("  section — what a human should see before merging anything.", FG),
+    ("  Real response from the indexed duty-demo-repo graph (18 nodes),", FG),
+    ("  trace ab394dafc677. Without sign-in the step is skipped and", FG),
+    ("  the agent runs fully offline.", FG),
+], 17))
+
+frames.append(title_frame(9, "EVERY RUN LEAVES A TRACE", [
     "Autonomous where it is safe. Stopped where it is not.",
     "github.com/aluo-projects/failed-build-duty-agent",
 ], 6))
