@@ -17,7 +17,7 @@ git clone https://github.com/aluo-projects/failed-build-duty-agent.git
 cd failed-build-duty-agent
 pip install -r requirements.txt
 pip install -e .
-python -m duty.main run \
+python3 -m duty.main run \
   --repo tests/fixtures/demo-repo \
   --log tests/fixtures/failing-build.log \
   --diff tests/fixtures/pr.diff \
@@ -51,7 +51,7 @@ the commit message. Never a force-push, never straight to the default
 branch, never a merge: merging stays a human decision.
 
 ```bash
-python run.py run-git \
+python3 run.py run-git \
   --repo-url git@github.com:you/some-repo.git \
   --log failing-build.log
 ```
@@ -72,7 +72,7 @@ stop at the next tool boundary, destroy the sandbox, drop unpushed
 changes, trace marked `killed`):
 
 ```bash
-python -m duty.main kill     # CLI — writes the STOP sentinel
+python3 -m duty.main kill     # CLI — writes the STOP sentinel
 ```
 
 or drop a file named `STOP` in the repo root, or press Stop on the
