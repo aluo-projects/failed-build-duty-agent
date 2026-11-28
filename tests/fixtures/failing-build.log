@@ -1,0 +1,13 @@
+Run started: 2026-11-28T02:05:00Z
+$ python -m pytest -q
+...F
+tests/test_calc.py::test_add FAILED
+
+________________ test_add ________________
+
+    def test_add():
+>       assert add(1, 2) == 3
+E       NameError: name 'total' is not defined
+src/calc.py:12: NameError
+
+1 failed, 1 passed in 0.42s

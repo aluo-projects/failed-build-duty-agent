@@ -1,0 +1,3 @@
+track = "T5"
+name = "failed-build-duty-agent"
+pitch = "On-call agent for failed CI builds: reproduces the failure in a sandbox, diagnoses it, comments inline, and pushes a trivial fix only when the sandbox re-run is green — with a kill switch."

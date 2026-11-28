@@ -1,0 +1,9 @@
+diff --git a/src/calc.py b/src/calc.py
+index 0000001..0000002 100644
+--- a/src/calc.py
++++ b/src/calc.py
+@@ -8,4 +8,4 @@
+ def add(a, b):
+-    return a + b
++    totl = a + b
++    return total
